@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GeneratePlanButton } from "@/components/generate-plan-button";
+import { PlanExportButtons } from "@/components/plan-export-buttons";
 import { RebalancePlanButton } from "@/components/rebalance-plan-button";
 import { calculateProgress } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/server";
@@ -168,6 +169,15 @@ export default async function PlanOverviewPage({
             <Summary label="Progress" value={`${progress}%`} />
             <Summary label="Tasks complete" value={`${completedIds.size} / ${tasks.length}`} />
             <Summary label="Scheduled tasks" value={tasks.length.toString()} />
+          </section>
+          <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-slate-900">
+            <div>
+              <h2 className="font-semibold">Take your plan with you</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Calendar entries are exported as all-day events.
+              </p>
+            </div>
+            <PlanExportButtons planId={plan.id} />
           </section>
           <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-slate-900">
             <div className="flex items-center justify-between gap-4">

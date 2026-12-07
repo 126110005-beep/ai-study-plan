@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InAppReminder } from "@/components/in-app-reminder";
 import { TodayTaskList, type TodayTask } from "@/components/today-task-list";
 import { dateInTimeZone, normalizeTimeZone } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +15,7 @@ type TaskRow = {
 };
 type PlanRow = { id: string; name: string };
 type CompletionRow = { task_id: string; is_complete: boolean };
+type ReminderRow = { enabled: boolean; local_time: string; timezone: string };
 
 export default async function TodayPage() {
   const supabase = await createClient();
@@ -24,7 +26,7 @@ export default async function TodayPage() {
     return <p role="alert">Please log in to view your study tasks.</p>;
   }
 
-  const [profileResult, tasksResult, plansResult] = await Promise.all([
+  const [profileResult, tasksResult, plansResult, reminderResult] = await Promise.all([
     supabase.from("profiles").select("timezone").eq("id", user.id).maybeSingle(),
     supabase
       .from("plan_tasks")
@@ -32,12 +34,23 @@ export default async function TodayPage() {
       .order("scheduled_date", { ascending: true })
       .order("sort_order", { ascending: true }),
     supabase.from("plans").select("id, name"),
+    supabase
+      .from("reminders")
+      .select("enabled, local_time, timezone")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
-  if (profileResult.error || tasksResult.error || plansResult.error) {
+  if (
+    profileResult.error ||
+    tasksResult.error ||
+    plansResult.error ||
+    reminderResult.error
+  ) {
     console.error("Could not load Today view data:", {
       profile: profileResult.error,
       tasks: tasksResult.error,
       plans: plansResult.error,
+      reminder: reminderResult.error,
     });
     return (
       <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900 dark:bg-red-400/10 dark:text-red-100">
@@ -49,6 +62,7 @@ export default async function TodayPage() {
   const timeZone = normalizeTimeZone(
     (profileResult.data as ProfileRow | null)?.timezone ?? "UTC",
   );
+  const reminder = reminderResult.data as ReminderRow | null;
   const today = dateInTimeZone(new Date(), timeZone);
   const allTasks = (tasksResult.data ?? []) as TaskRow[];
   const planNames = new Map(
@@ -95,6 +109,13 @@ export default async function TodayPage() {
         Complete the next small step and keep your momentum.
       </p>
 
+      <InAppReminder
+        enabled={reminder?.enabled ?? false}
+        reminderTime={reminder?.local_time.slice(0, 5) ?? "09:00"}
+        timeZone={normalizeTimeZone(reminder?.timezone ?? timeZone)}
+        hasIncompleteTasks={todayTasks.some((task) => !task.isComplete)}
+      />
+
       {todayTasks.length === 0 && (plansResult.data ?? []).length === 0 ? (
         <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
           <h2 className="text-lg font-semibold">Create your first study plan</h2>
@@ -109,7 +130,7 @@ export default async function TodayPage() {
           </Link>
         </div>
       ) : (
-        <div className="mt-8">
+        <div id="today-tasks" className="mt-8">
           <TodayTaskList
             initialTasks={todayTasks}
             totalTasks={allTasks.length}
