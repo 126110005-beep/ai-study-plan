@@ -34,6 +34,8 @@ async function LoginContent({
       ? "StudyPilot needs Supabase configuration before you can sign in. Ask the administrator to configure the project."
       : params.error === "session"
         ? "Your session could not be verified. Please log in again."
+        : params.error === "callback"
+          ? "Sign-in could not be completed. Please try again."
         : undefined;
 
   return (
