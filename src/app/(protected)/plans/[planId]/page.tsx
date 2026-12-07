@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GeneratePlanButton } from "@/components/generate-plan-button";
+import { RebalancePlanButton } from "@/components/rebalance-plan-button";
 import { calculateProgress } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,6 +28,7 @@ type TaskRow = {
   task_type: string;
 };
 type CompletionRow = { task_id: string };
+type ChangeLogRow = { id: string; summary: string; created_at: string };
 
 function daysUntil(date: string) {
   const exam = Date.parse(`${date}T00:00:00Z`);
@@ -46,7 +48,7 @@ export default async function PlanOverviewPage({
 }) {
   const { planId } = await params;
   const supabase = await createClient();
-  const [planResult, topicsResult, tasksResult] = await Promise.all([
+  const [planResult, topicsResult, tasksResult, changeLogResult] = await Promise.all([
     supabase
       .from("plans")
       .select(
@@ -61,17 +63,31 @@ export default async function PlanOverviewPage({
       .eq("plan_id", planId)
       .order("scheduled_date", { ascending: true })
       .order("sort_order", { ascending: true }),
+    supabase
+      .from("plan_change_log")
+      .select("id, summary, created_at")
+      .eq("plan_id", planId)
+      .order("created_at", { ascending: false })
+      .limit(5),
   ]);
-  if (planResult.error || !planResult.data || topicsResult.error || tasksResult.error) {
+  if (
+    planResult.error ||
+    !planResult.data ||
+    topicsResult.error ||
+    tasksResult.error ||
+    changeLogResult.error
+  ) {
     if (planResult.error) console.error("Could not load plan overview:", planResult.error);
     if (topicsResult.error) console.error("Could not load plan topics:", topicsResult.error);
     if (tasksResult.error) console.error("Could not load plan tasks:", tasksResult.error);
+    if (changeLogResult.error) console.error("Could not load plan changelog:", changeLogResult.error);
     notFound();
   }
 
   const plan = planResult.data as PlanRow;
   const topics = (topicsResult.data ?? []) as TopicRow[];
   const tasks = (tasksResult.data ?? []) as TaskRow[];
+  const changeLog = (changeLogResult.data ?? []) as ChangeLogRow[];
   let completedIds = new Set<string>();
 
   if (tasks.length > 0) {
@@ -179,13 +195,36 @@ export default async function PlanOverviewPage({
           )}
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Upcoming schedule</h2>
-            <Link
-              href="/calendar"
-              className="text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
-            >
-              Open calendar →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <RebalancePlanButton planId={plan.id} />
+              <Link
+                href="/calendar"
+                className="text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+              >
+                Open calendar →
+              </Link>
+            </div>
           </div>
+          {changeLog.length > 0 && (
+            <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-slate-900">
+              <h2 className="font-semibold">Recent plan changes</h2>
+              <ul className="mt-3 space-y-2">
+                {changeLog.map((entry) => (
+                  <li key={entry.id} className="text-sm text-slate-600 dark:text-slate-300">
+                    <span>{entry.summary}</span>
+                    <time
+                      className="ml-2 text-xs text-slate-400"
+                      dateTime={entry.created_at}
+                    >
+                      {new Intl.DateTimeFormat("en", {
+                        dateStyle: "medium",
+                      }).format(new Date(entry.created_at))}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {taskGroups.size === 0 ? (
             <p className="mt-4 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300">
               No tasks fit into the available days. Adjust the dates or daily hours before trying again.
